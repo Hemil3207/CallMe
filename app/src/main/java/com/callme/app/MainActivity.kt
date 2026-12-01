@@ -149,19 +149,28 @@ class MainActivity : ComponentActivity() {
     private fun schedule() {
         val name = nameIn.text.toString().trim()
         if (name.isEmpty()) { nameIn.error = "Enter a name"; return }
-        if (Build.VERSION.SDK_INT >= 34 &&
-            !getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
-            toast("Allow full-screen notifications for Call Me, then try again")
-            startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
-            return
+        try {
+            val am = getSystemService(AlarmManager::class.java)
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                toast("Allow \"Alarms & reminders\" for Call Me, then tap Start again")
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                } catch (e: Exception) { }
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 34 &&
+                !getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
+                toast("Tip: allow full-screen notifications for Call Me so the call opens on the lock screen")
+            }
+            val secs = secIn.text.toString().toLongOrNull()?.coerceAtLeast(1) ?: 30L
+            val at = System.currentTimeMillis() + secs * 1000
+            val show = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), alarmPi(name, numIn.text.toString().trim()))
+            status.text = "$name will call at " + SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date(at))
+            toast("Scheduled. You can close the app.")
+        } catch (e: Exception) {
+            toast("Could not schedule: ${e.message}")
         }
-        val secs = secIn.text.toString().toLongOrNull()?.coerceAtLeast(1) ?: 30L
-        val at = System.currentTimeMillis() + secs * 1000
-        val show = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        getSystemService(AlarmManager::class.java)
-            .setAlarmClock(AlarmManager.AlarmClockInfo(at, show), alarmPi(name, numIn.text.toString().trim()))
-        status.text = "$name will call at " + SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date(at))
-        toast("Scheduled. You can close the app.")
     }
 
     private fun cancel() {
