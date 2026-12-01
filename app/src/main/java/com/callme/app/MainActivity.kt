@@ -7,18 +7,21 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.WindowManager
 import android.widget.*
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import android.os.Bundle
+import androidx.core.widget.doAfterTextChanged
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,6 +31,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var numIn: EditText
     private lateinit var secIn: EditText
     private lateinit var status: TextView
+    private val chips = mutableListOf<Pair<TextView, Int>>()
+
+    private val BG1 = 0xFF0B0B14.toInt()
+    private val BG2 = 0xFF1A1A2B.toInt()
+    private val CARD = 0xFF181826.toInt()
+    private val STROKE = 0xFF2E2E46.toInt()
+    private val FILL = 0xFF26263C.toInt()
+    private val MUTE = 0xFFB4B4CC.toInt()
+    private val INKG = 0xFF05200F.toInt()
 
     private val contactPick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri = r.data?.data ?: return@registerForActivityResult
@@ -46,71 +58,134 @@ class MainActivity : ComponentActivity() {
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun box(fill: Int, stroke: Int = 0, r: Int = 14) = GradientDrawable().apply {
+    private fun rr(fill: Int, stroke: Int = 0, r: Int = 16) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke)
     }
+    private fun grad(r: Int = 16) = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF22C55E.toInt(), 0xFF14B8A6.toInt())
+    ).apply { cornerRadius = dp(r).toFloat() }
 
-    private fun btn(t: String, bg: Int, fg: Int, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; setTextColor(fg); textSize = 16f
-        background = box(bg, if (bg == Color.WHITE) 0xFFD6D3CB.toInt() else 0)
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) }
+    private fun lp(w: Int, h: Int, top: Int = 0, weight: Float = 0f) =
+        LinearLayout.LayoutParams(w, h, weight).apply { topMargin = dp(top) }
+
+    private fun tv(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
-
+    private fun label(t: String, top: Int = 0) = tv(t.uppercase(), 12f, MUTE, true).apply {
+        letterSpacing = 0.1f; layoutParams = lp(-2, -2, top)
+    }
     private fun field(hint: String, type: Int) = EditText(this).apply {
         this.hint = hint; inputType = type; setSingleLine()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        background = box(Color.WHITE, 0xFFD6D3CB.toInt(), 12)
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+        textSize = 18f; setTextColor(Color.WHITE); setHintTextColor(0xFF7A7A98.toInt())
+        setPadding(dp(16), 0, dp(16), 0)
+        background = rr(0xFF10101A.toInt(), STROKE, 14)
+        layoutParams = lp(-1, dp(54), 8)
     }
+    private fun card(top: Int = 14) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(18))
+        background = rr(CARD, STROKE, 22)
+        layoutParams = lp(-1, -2, top)
+    }
+    private fun action(t: String, startGap: Int, endGap: Int, onClick: () -> Unit) =
+        tv(t, 15f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; background = rr(FILL, STROKE, 14)
+            layoutParams = lp(0, dp(50), 0, 1f).apply { marginStart = dp(startGap); marginEnd = dp(endGap) }
+            setOnClickListener { onClick() }
+        }
 
-    private fun title(t: String, size: Float = 14f, bold: Boolean = true) = TextView(this).apply {
-        text = t; textSize = size; setTextColor(0xFF1C1B1A.toInt())
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) }
+    private fun refreshChips() {
+        val cur = secIn.text.toString().toLongOrNull()
+        chips.forEach { (c, s) ->
+            val on = cur == s.toLong()
+            c.setTextColor(if (on) INKG else Color.WHITE)
+            c.background = if (on) grad(20) else rr(FILL, STROKE, 20)
+        }
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        window.statusBarColor = BG1
+        window.navigationBarColor = BG1
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
 
-        nameIn = field("Mom, Dad, a friend\u2019s name\u2026", InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_CLASS_TEXT)
+        nameIn = field("Mom, Dad, a friend\u2019s name\u2026", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         numIn = field("Phone number (optional)", InputType.TYPE_CLASS_PHONE)
-        secIn = field("Seconds", InputType.TYPE_CLASS_NUMBER).apply { setText("30") }
-        status = title("", 14f, false)
+        secIn = field("Custom seconds", InputType.TYPE_CLASS_NUMBER).apply { setText("30") }
+        secIn.doAfterTextChanged { refreshChips() }
+        status = tv("", 14f, MUTE).apply { gravity = Gravity.CENTER; layoutParams = lp(-1, -2, 16) }
 
-        val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_call); setColorFilter(INKG)
+                setPadding(dp(13), dp(13), dp(13), dp(13))
+                background = grad(26)
+            }, LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(tv("Call Me", 34f, Color.WHITE, true),
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
+        }
+
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(-1, -2, 10) }
         listOf("10 sec" to 10, "30 sec" to 30, "1 min" to 60, "5 min" to 300, "15 min" to 900).forEach { (l, s) ->
-            presets.addView(Button(this).apply {
-                text = l; isAllCaps = false; textSize = 12f; minWidth = 0; minimumWidth = 0
-                setPadding(dp(8), 0, dp(8), 0)
-                background = box(Color.WHITE, 0xFFD6D3CB.toInt(), 20)
+            val c = tv(l, 13f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                layoutParams = lp(0, dp(40), 0, 1f).apply { marginEnd = dp(6) }
                 setOnClickListener { secIn.setText(s.toString()) }
-                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(6) }
+            }
+            chips.add(c to s); chipRow.addView(c)
+        }
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = lp(-1, -2, 12)
+            addView(action("\uD83D\uDD58  Recent calls", 0, 6) { pickFromLog() })
+            addView(action("\uD83D\uDC64  Contacts", 6, 0) {
+                contactPick.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
             })
+        }
+
+        val startBtn = tv("Start timer", 18f, INKG, true).apply {
+            gravity = Gravity.CENTER; background = grad(18)
+            layoutParams = lp(-1, dp(60), 20)
+            setOnClickListener { schedule() }
+        }
+        val cancelBtn = tv("Cancel scheduled call", 15f, 0xFFFF7B7B.toInt(), true).apply {
+            gravity = Gravity.CENTER; background = rr(0x00000000, 0x66FF6B6B, 18)
+            layoutParams = lp(-1, dp(52), 12)
+            setOnClickListener { cancel() }
         }
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(40), dp(20), dp(40))
-            addView(title("Call Me", 32f))
-            addView(title("Schedule a call from anyone you choose and escape a boring chat.", 15f, false))
-            addView(title("Who is calling?"))
-            addView(nameIn)
-            addView(btn("Pick from recent calls", Color.WHITE, 0xFF1C1B1A.toInt()) { pickFromLog() })
-            addView(btn("Pick from contacts", Color.WHITE, 0xFF1C1B1A.toInt()) {
-                contactPick.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+            setPadding(dp(20), dp(34), dp(20), dp(40))
+            addView(header)
+            addView(tv("Schedule a call from anyone you choose and escape a boring chat.", 15f, MUTE).apply {
+                layoutParams = lp(-1, -2, 12)
             })
-            addView(title("Number (shown on the call screen)"))
-            addView(numIn)
-            addView(title("Call me after"))
-            addView(presets, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            addView(secIn)
-            addView(btn("Start timer", 0xFF1F9D55.toInt(), Color.WHITE) { schedule() })
-            addView(btn("Cancel scheduled call", Color.WHITE, 0xFFF0392E.toInt()) { cancel() })
+            addView(card(22).apply {
+                addView(label("Who is calling"))
+                addView(nameIn)
+                addView(actions)
+                addView(label("Number on call screen", 18))
+                addView(numIn)
+            })
+            addView(card().apply {
+                addView(label("Call me after"))
+                addView(chipRow)
+                addView(secIn)
+            })
+            addView(startBtn)
+            addView(cancelBtn)
             addView(status)
         }
-        setContentView(ScrollView(this).apply { setBackgroundColor(0xFFF3F2EE.toInt()); addView(col) })
+        setContentView(ScrollView(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BG1, BG2))
+            addView(col)
+        })
+        refreshChips()
     }
 
     private fun pickFromLog() {

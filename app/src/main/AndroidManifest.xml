@@ -12,7 +12,8 @@
 
     <application
         android:label="Call Me"
-        android:icon="@android:drawable/sym_action_call"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
